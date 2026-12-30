@@ -43,7 +43,7 @@ BLOCKED = (
 def require_idol(connection, idol_number):
     idol = idols.get_idol(connection, idol_number)
     if idol is None:
-        raise HTTPException(status_code=404, detail="아이돌을 찾을 수 없습니다")
+        raise HTTPException(status_code=400, detail="아이돌을 찾을 수 없습니다")
     return idol
 
 
