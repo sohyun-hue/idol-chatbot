@@ -191,14 +191,14 @@ idol-chatbot/
 
 **목표:** 챗봇을 검사하는 워크플로를 처음부터 설계해 만들고, PR 의 검사가 하나라도 실패하면 병합이 막히게 합니다.
 
-- [ ] Codex 에게 내 워크플로 설계를 설명하고 보완할 점 묻기
+- [V] Codex 에게 내 워크플로 설계를 설명하고 보완할 점 묻기
   ```text
   이 버추얼 아이돌 챗봇을 GitHub Actions 로 검사하는 CI 워크플로를 처음부터 만들고 싶어.
   PR 을 열거나 PR 에 새 commit 을 올릴 때, 그리고 main 에 push 할 때 실행하려고 해. 린트, 포맷, 타입 검사, 테스트를 차례로 확인하고, 하나라도 실패하면 PR 을 병합할 수 없어야 해.
   이 설계에 부족한 점이나 보완할 점이 있는지 이유와 함께 알려 줘. 파일은 아직 만들지 마
   ```
-- [ ] 답을 읽고 알아보기: 모르는 용어와 `paths` 가 하는 일
-- [ ] 아래 질문으로 직접 검토하기
+- [V] 답을 읽고 알아보기: 모르는 용어와 `paths` 가 하는 일
+- [V] 아래 질문으로 직접 검토하기
 
   | 검토할 것 | 스스로 답할 질문 |
   |---|---|
@@ -207,13 +207,13 @@ idol-chatbot/
   | 준비 | 저장소의 코드를 받고 의존성을 설치한 뒤에 검사하는가? API 키 없이 실행되는가? |
   | 검사 | 네 검사가 모두 있는가? 파일을 고치지 않고 확인만 하는가? |
 
-- [ ] 보완할 점 가운데 반영할 항목을 스스로 고르고, 이유를 "기술적 의사결정"에 적기
-- [ ] Codex 에게 워크플로 만들기 요청하기. 반영할 항목이 없으면 첫 문장을 "내 설계대로 할게" 로 바꿉니다
+- [v] 보완할 점 가운데 반영할 항목을 스스로 고르고, 이유를 "기술적 의사결정"에 적기
+- [v] Codex 에게 워크플로 만들기 요청하기. 반영할 항목이 없으면 첫 문장을 "내 설계대로 할게" 로 바꿉니다
   ```text
   보완할 점 가운데 (고른 항목)을 내 설계에 더할게. .github/workflows 폴더에 만들 워크플로를 먼저 보여 주고, 내가 승인하면 파일을 만들어 줘
   ```
-- [ ] 만들 내용이 내가 정한 설계와 같은지 읽어 보고 승인하기
-- [ ] `git status` 로 새 워크플로 파일이 있는지 본 뒤, commit 하고 push 하기
+- [V] 만들 내용이 내가 정한 설계와 같은지 읽어 보고 승인하기
+- [V] `git status` 로 새 워크플로 파일이 있는지 본 뒤, commit 하고 push 하기
 
   ```bash
   git status
@@ -222,10 +222,10 @@ idol-chatbot/
   git push -u origin test-ci
   ```
 
-- [ ] GitHub 의 `idol-chatbot` 저장소에 접속해 **Compare & pull request** 를 누르고 **Create pull request** 를 눌러 PR 열기
-- [ ] PR 화면 아래에서 검사가 통과하는지 보기. 실패하면 검사를 눌러 로그의 오류를 읽고, Codex 에게 보내 고친 뒤 다시 push 합니다. `Unable to resolve action` 은 워크플로에 적은 액션의 버전이 없다는 뜻입니다. 그 액션의 GitHub 저장소에서 **Releases** 를 열어 실제로 있는 버전을 찾아 Codex 에게 알려 줍니다
-- [ ] 검사를 눌러 로그를 열고, `uv run pytest` 를 실행한 step 에서 통과한 테스트 수가 내 컴퓨터에서 실행했을 때와 같은지 보기
-- [ ] 저장소의 **Settings** 를 열고 왼쪽 메뉴의 **Rulesets** 에서 **New ruleset**, **New branch ruleset** 을 차례로 눌러, 아래처럼 정한 뒤 **Create** 누르기
+- [V] GitHub 의 `idol-chatbot` 저장소에 접속해 **Compare & pull request** 를 누르고 **Create pull request** 를 눌러 PR 열기
+- [V] PR 화면 아래에서 검사가 통과하는지 보기. 실패하면 검사를 눌러 로그의 오류를 읽고, Codex 에게 보내 고친 뒤 다시 push 합니다. `Unable to resolve action` 은 워크플로에 적은 액션의 버전이 없다는 뜻입니다. 그 액션의 GitHub 저장소에서 **Releases** 를 열어 실제로 있는 버전을 찾아 Codex 에게 알려 줍니다
+- [V] 검사를 눌러 로그를 열고, `uv run pytest` 를 실행한 step 에서 통과한 테스트 수가 내 컴퓨터에서 실행했을 때와 같은지 보기
+- [V] 저장소의 **Settings** 를 열고 왼쪽 메뉴의 **Rulesets** 에서 **New ruleset**, **New branch ruleset** 을 차례로 눌러, 아래처럼 정한 뒤 **Create** 누르기
 
   | 항목 | 정할 값 |
   |---|---|
@@ -235,7 +235,7 @@ idol-chatbot/
   | **Require a pull request before merging** | 켜기. **Required approvals** 는 0 |
   | **Require status checks to pass** | 켜고 **Add checks** 에서 방금 PR 에서 실행된 검사 고르기. 목록에는 Codex 가 정한 job 의 이름이 나옵니다 |
 
-- [ ] 2단계에서 틀리게 바꿔 본 코드를 다시 똑같이 바꾸고 commit 해 push 하기
+- [] 2단계에서 틀리게 바꿔 본 코드를 다시 똑같이 바꾸고 commit 해 push 하기
 
   ```bash
   git add .
@@ -246,8 +246,8 @@ idol-chatbot/
 - [v] PR 에서 검사가 실패하고 병합할 수 없는 화면을 캡처해 `outputs/` 에 저장하기
 - [v] 실패한 로그를 읽고, 내 컴퓨터에서 `uv run pytest` 로 같은 실패를 확인한 뒤, 틀리게 바꾼 코드를 되돌리고 commit 해 push 하기
 - [v] 검사가 통과한 화면을 캡처해 `outputs/` 에 저장하고, 05절의 기록과 06절의 확인까지 commit 해 push 하기
-- [ ] PR 을 병합하고, 저장소의 **Actions** 탭에서 main 에서 새로 실행된 검사도 통과하는지 보기
-- [ ] 터미널에서 `git switch main`, `git pull` 로 병합된 main 받기
+- [v] PR 을 병합하고, 저장소의 **Actions** 탭에서 main 에서 새로 실행된 검사도 통과하는지 보기
+- [v] 터미널에서 `git switch main`, `git pull` 로 병합된 main 받기
 
 ### 심화 1 개인정보가 든 메시지 막기 
 
