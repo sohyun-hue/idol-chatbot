@@ -1,7 +1,9 @@
 import json
+from typing import Any
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
+    AgentMiddleware,
     ModelCallLimitMiddleware,
     ModelRequest,
     dynamic_prompt,
@@ -13,7 +15,7 @@ from app.agents.tools import find_schedule, remember_fan, send_photo
 
 
 @dynamic_prompt
-def idol_prompt(request: ModelRequest) -> str:
+def idol_prompt(request: ModelRequest[ChatContext]) -> str:
     context: ChatContext = request.runtime.context
     profile = {
         key: context.idol[key]
@@ -49,9 +51,13 @@ def build_agent(api_key):
     if api_key is None:
         return None
     model = ChatUpstage(model="solar-mini-4-5", api_key=api_key, timeout=60, max_retries=0)
+    middleware: list[AgentMiddleware[Any, ChatContext]] = [
+        idol_prompt,
+        ModelCallLimitMiddleware(run_limit=5, exit_behavior="error"),
+    ]
     return create_agent(
         model=model,
         tools=[find_schedule, remember_fan, send_photo],
         context_schema=ChatContext,
-        middleware=[idol_prompt, ModelCallLimitMiddleware(run_limit=5, exit_behavior="error")],
+        middleware=middleware,
     )
