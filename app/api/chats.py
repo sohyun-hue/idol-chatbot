@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path
 from fastapi.sse import EventSourceResponse, format_sse_event
@@ -14,7 +14,7 @@ from app.services import chats as chat_service
 
 router = APIRouter(prefix="/idols", tags=["대화"])
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
-errors = {
+errors: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorResponse, "description": "인증 실패"},
     404: {"model": ErrorResponse, "description": "없는 아이돌"},
     422: {"model": ErrorResponse, "description": "번호 또는 메시지 형식 오류"},

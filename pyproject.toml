@@ -50,6 +50,8 @@ known-first-party = ["app", "tests", "utils", "db", "deps", "routers", "schemas"
 python_version = "3.12"
 check_untyped_defs = true
 warn_unused_ignores = true
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

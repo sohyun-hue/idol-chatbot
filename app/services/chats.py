@@ -182,7 +182,7 @@ class ToolStatusCallback(BaseCallbackHandler):
 
 def stream_message(user_number, idol_number, message, agent):
     """동기 에이전트는 별도 스레드에서 실행하고 확정된 답만 전송합니다."""
-    events = Queue()
+    events: Queue[tuple[str | None, dict[str, str | None] | None, Event | None]] = Queue()
     closed = Event()
 
     def status(text):
