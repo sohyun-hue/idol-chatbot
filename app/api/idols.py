@@ -1,48 +1,33 @@
-import sqlite3
-from typing import Annotated
+"""API 계층: 아이돌과 일정을 보여 주는 엔드포인트입니다."""
 
-from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import BaseModel
+from typing import Annotated, Any
 
-from app.api.schemas import ErrorResponse
-from app.core.database import get_db
-from app.services import idols as idol_service
+from fastapi import APIRouter, HTTPException, Query
 
-router = APIRouter(prefix="/idols", tags=["아이돌"])
-Db = Annotated[sqlite3.Connection, Depends(get_db)]
+from app.api.schemas import Idol, Schedule
+from app.services import idol_service
+
+router = APIRouter(tags=["아이돌"])
 
 
-class IdolSummary(BaseModel):
-    idol_number: int
-    name: str
-    image_url: str
+@router.get("/idols", response_model=list[Idol])
+def read_idols() -> list[dict[str, Any]]:
+    """아이돌 목록을 돌려줍니다."""
+    return idol_service.find_idols()
 
 
-class IdolProfile(IdolSummary):
-    age: int
-    personality: str
-    speaking_style: str
-    world: str
-    look: str
-    likes: list[str]
-    catchphrase: str
-
-
-@router.get("", response_model=list[IdolSummary])
-def list_idols(db: Db):
-    return idol_service.list_idols(db)
-
-
-@router.get(
-    "/{idol_number}",
-    response_model=IdolProfile,
-    responses={
-        404: {"model": ErrorResponse, "description": "없는 아이돌"},
-        422: {"model": ErrorResponse, "description": "번호 형식 오류"},
-    },
-)
-def get_idol(idol_number: Annotated[int, Path(gt=0)], db: Db):
-    idol = idol_service.get_idol(db, idol_number)
+@router.get("/idols/{idol_number}", response_model=Idol)
+def read_idol(idol_number: int) -> dict[str, Any]:
+    """아이돌 하나를 돌려줍니다. 없는 번호는 404 입니다."""
+    idol = idol_service.get_idol(idol_number)
     if idol is None:
-        raise HTTPException(status_code=404, detail="아이돌을 찾을 수 없습니다")
+        raise HTTPException(status_code=404, detail=f"{idol_number}번 아이돌을 찾을 수 없습니다.")
     return idol
+
+
+@router.get("/schedules", response_model=list[Schedule])
+def read_schedules(
+    idol_number: int | None = None, month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None
+) -> list[dict[str, Any]]:
+    """아이돌과 달로 일정을 찾습니다."""
+    return idol_service.find_schedules(idol_number, month)

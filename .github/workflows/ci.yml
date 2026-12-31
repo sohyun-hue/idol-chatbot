@@ -1,43 +1,35 @@
+# CI 워크플로: PR 을 열거나 main 에 push 할 때마다 버추얼 아이돌 챗봇을 키 없이 검사합니다
 name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: read  # 저장소의 코드를 읽기만 합니다
 
 jobs:
-  checks:
-    name: 코드 검사
-    runs-on: ubuntu-latest
+  check-idol:  # 검사 job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: 저장소 코드 받기
-        uses: actions/checkout@v7.0.1
+      - name: 저장소 받기
+        uses: actions/checkout@v7
 
-      - name: Python 준비
-        uses: actions/setup-python@v7.0.0
+      - name: uv 설치
+        uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version-file: .python-version
-
-      - name: uv 준비
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: 0.13.12
+          version: "0.14.0"
 
       - name: 의존성 설치
-        run: uv sync --locked --dev
+        run: uv sync --locked
 
-      - name: 린트 검사
-        run: uv run --locked ruff check
+      - name: ruff
+        run: uv run ruff check && uv run ruff format --check
 
-      - name: 포맷 검사
-        run: uv run --locked ruff format --check
+      - name: mypy
+        run: uv run mypy app
 
-      - name: 타입 검사
-        run: uv run --locked mypy app
-
-      - name: 테스트
-        run: uv run --locked pytest -v
+      - name: pytest
+        run: uv run pytest

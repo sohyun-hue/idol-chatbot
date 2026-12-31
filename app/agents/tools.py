@@ -1,76 +1,67 @@
-import json
+"""에이전트 계층: 챗봇의 도구 셋입니다. 데이터 접근, 공용, 같은 계층의 image_maker 만 부릅니다."""
+
 import logging
-from datetime import datetime
-from pathlib import Path
-from zoneinfo import ZoneInfo
+import secrets
+from dataclasses import dataclass
+from typing import Any
 
-from langchain.tools import ToolRuntime, tool
+from langchain.tools import ToolRuntime
+from langchain_core.tools import tool
 
-from app.agents.context import ChatContext
-from app.agents.photo import PHOTO_DIR, PhotoError, generate_photo
-from app.db import agent_tools
+from app.agents import image_maker
+from app.core.clock import korea_now
+from app.core.config import PHOTO_DIR, PROFILE_DIR
+from app.db import idol_store
 
 logger = logging.getLogger(__name__)
 
 
-def prepare_schedules(context: ChatContext) -> list[dict]:
-    logger.info("도구 호출: 일정 찾기")
-    context.schedules = agent_tools.upcoming_schedules(context.idol_number, context.now)
-    return context.schedules
+@dataclass
+class ChatContext:
+    """지금 대화하는 팬과 아이돌, 하루에 보낼 사진 수를 담습니다. 모델이 정하지 않고 서버가 넣습니다."""
+
+    fan_number: int
+    idol: dict[str, Any]
+    photo_limit: int  # 팬 한 명에게 하루에 보내는 사진 수
+
+
+# ToolRuntime: 도구가 실행될 때 서버가 넣어 주는 정보입니다. 모델에 전달되는 도구 스키마에는 나오지 않습니다
+@tool
+def find_schedules(runtime: ToolRuntime[ChatContext]) -> str:
+    """지금 대화하는 아이돌의 다가오는 일정을 찾습니다. 방송, 팬미팅, 신곡 일정을 물을 때 씁니다."""
+    schedules = [
+        s for s in idol_store.find_schedules(runtime.context.idol["idol_number"], None) if s["starts_at"] >= korea_now()
+    ]
+    return (
+        "\n".join(f"{s['starts_at'].replace('T', ' ')} {s['kind']}: {s['title']}" for s in schedules)
+        or "다가오는 일정이 없습니다."
+    )
 
 
 @tool
-def find_schedule(runtime: ToolRuntime[ChatContext]) -> str:
-    """팬이 일정이나 다음 방송을 물으면 답하기 전에 반드시 호출해 현재 이후 일정을 확인합니다."""
-    schedules = prepare_schedules(runtime.context)
-    return json.dumps(schedules, ensure_ascii=False) if schedules else "예정된 일정이 없습니다."
+def save_memo(content: str, runtime: ToolRuntime[ChatContext]) -> str:
+    """팬이 자기 이야기(목표, 근황, 앞둔 일, 좋아하는 것)를 하면 답하기 전에 부릅니다. 다음 대화에서 기억하도록 한 문장으로 저장합니다. 연락처, 주소, 비밀번호는 저장하지 않습니다."""
+    idol_store.add_memo(runtime.context.fan_number, runtime.context.idol["idol_number"], content)
+    return "기억했습니다."
 
 
-@tool
-def remember_fan(content: str, runtime: ToolRuntime[ChatContext]) -> str:
-    """팬이 근황, 계획이나 취향을 말하면 기억해 달라고 하지 않아도 답하기 전에 호출해 짧게 저장합니다."""
-    logger.info("도구 호출: 기억하기")
-    content = content.strip()[:500]
-    if not content:
-        return "빈 내용은 저장하지 않았습니다."
-    agent_tools.remember(runtime.context.user_number, runtime.context.idol_number, content)
-    return "현재 팬의 메모를 저장했습니다."
-
-
-def prepare_photo(context: ChatContext) -> str:
-    logger.info("도구 호출: 사진 보내기")
-    with context.photo_lock:
-        if not any(word in context.request for word in ("사진", "그림", "셀카", "포토", "이미지")):
-            return "팬이 사진을 요청하지 않았습니다."
-        if context.photo_url:
-            return "이번 답변의 사진이 이미 준비되었습니다."
-        if context.photo_error:
-            return context.photo_error
-        today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
-        photo_number = agent_tools.reserve_photo(context.user_number, today)
-        if photo_number is None:
-            context.photo_error = "오늘은 사진을 세 장 모두 보냈어. 내일 다시 부탁해!"
-            return context.photo_error
-        photo_url = None
-        try:
-            photo_url = generate_photo(context.idol["image"], context.idol["look"], context.request)
-            agent_tools.finish_photo(photo_number, photo_url)
-        except Exception as exc:
-            if photo_url:
-                (PHOTO_DIR / Path(photo_url).name).unlink(missing_ok=True)
-            agent_tools.cancel_photo(photo_number)
-            if isinstance(exc, PhotoError):
-                logger.warning("사진 생성 실패: %s", exc)
-            else:
-                logger.warning("사진 생성 실패: %s", type(exc).__name__)
-            context.photo_error = "사진을 만드는 데 실패했어. 잠시 뒤 다시 부탁해!"
-            return context.photo_error
-        context.photo_number = photo_number
-        context.photo_url = photo_url
-        return "사진이 준비되었습니다. 사진 주소는 응답의 별도 값으로 전달됩니다."
-
-
-@tool
-def send_photo(runtime: ToolRuntime[ChatContext]) -> str:
-    """팬이 사진이나 그림을 부탁하면 답하기 전에 반드시 호출해 안전한 장면의 사진을 만듭니다."""
-    return prepare_photo(runtime.context)
+# content_and_artifact: 앞의 값은 모델이 읽을 글이고, 뒤의 값은 모델에 보내지 않고 서비스가 꺼내 쓰는 값입니다
+@tool(response_format="content_and_artifact")
+def send_photo(scene: str, runtime: ToolRuntime[ChatContext]) -> tuple[str, str | None]:
+    """팬이 사진이나 그림을 보내 달라고 할 때, 내 모습을 그린 사진을 한 장 만들어 보냅니다. scene 에는 장소, 하는 일, 옷차림, 표정을 한 문장으로 적습니다. 노출이 있거나 폭력적인 장면, 실존 인물이 나오는 장면에는 쓰지 않습니다."""
+    idol, fan_number, today = runtime.context.idol, runtime.context.fan_number, korea_now()[:10]
+    file_name = f"{secrets.token_urlsafe(12)}.png"  # 다른 팬이 짐작하기 어려운 이름
+    # 그리기 전에 한 장을 먼저 잡아 둡니다
+    if not idol_store.add_photo(fan_number, idol["idol_number"], file_name, today, runtime.context.photo_limit):
+        return "오늘 보낼 수 있는 사진을 모두 보냈습니다. 내일 다시 보낼 수 있다고 답합니다.", None
+    profile = PROFILE_DIR / idol["image"]
+    try:
+        image_maker.make_image(
+            f"{idol['look']}. {scene[:200]}", PHOTO_DIR / file_name, profile if profile.exists() else None
+        )
+    # OSError: 실행이나 저장 실패, ValueError: 출력이 JSON 이 아님
+    except (image_maker.ImageError, OSError, ValueError) as error:
+        logger.warning("사진을 만들지 못했습니다: %r", error)
+        idol_store.delete_photo(file_name)
+        return f"사진을 만들지 못했습니다: {error} 팬에게 사과하고 나중에 다시 부탁해 달라고 답합니다.", None
+    return "사진을 보냈습니다. 사진에 어울리는 말을 한두 문장 덧붙입니다.", f"/photos/{file_name}"

@@ -90,8 +90,8 @@ idol-chatbot/
 
 ### 새 GitHub 저장소에 올리기
 
-- [ ] GitHub 에서 `idol-chatbot` 저장소를 README 없이 빈 채로 만들기. **Public** 으로 만듭니다. 무료 요금제에서는 Public 저장소에만 main 보호 규칙이 적용됩니다
-- [ ] 터미널의 `idol-chatbot` 폴더에서 저장소를 잇고 파일 고르기. `사용자이름` 은 내 GitHub 사용자 이름입니다
+- [v] GitHub 에서 `idol-chatbot` 저장소를 README 없이 빈 채로 만들기. **Public** 으로 만듭니다. 무료 요금제에서는 Public 저장소에만 main 보호 규칙이 적용됩니다
+- [v] 터미널의 `idol-chatbot` 폴더에서 저장소를 잇고 파일 고르기. `사용자이름` 은 내 GitHub 사용자 이름입니다
 
   ```bash
   git init
@@ -101,7 +101,7 @@ idol-chatbot/
   git status
   ```
 
-- [ ] 목록에 `.env`, `idol.db`, `photos/` 가 없는지 본 뒤 올리고, 작업할 새 브랜치 만들기
+- [v] 목록에 `.env`, `idol.db`, `photos/` 가 없는지 본 뒤 올리고, 작업할 새 브랜치 만들기
 
   ```bash
   git commit -m "버추얼 아이돌 챗봇 시작"
@@ -235,7 +235,7 @@ idol-chatbot/
   | **Require a pull request before merging** | 켜기. **Required approvals** 는 0 |
   | **Require status checks to pass** | 켜고 **Add checks** 에서 방금 PR 에서 실행된 검사 고르기. 목록에는 Codex 가 정한 job 의 이름이 나옵니다 |
 
-- [] 2단계에서 틀리게 바꿔 본 코드를 다시 똑같이 바꾸고 commit 해 push 하기
+- [V] 2단계에서 틀리게 바꿔 본 코드를 다시 똑같이 바꾸고 commit 해 push 하기
 
   ```bash
   git add .
