@@ -20,6 +20,13 @@ def find_by_login_id(login_id: str) -> dict[str, Any] | None:
     return next(iter(read_rows("SELECT * FROM users WHERE login_id = ?", (login_id,))), None)
 
 
+def update_password_and_clear_sessions(user_number: int, password_hash: str) -> None:
+    """비밀번호 변경과 기존 세션 삭제를 함께 저장합니다."""
+    with connect() as connection:
+        connection.execute("UPDATE users SET password_hash = ? WHERE user_number = ?", (password_hash, user_number))
+        connection.execute("DELETE FROM sessions WHERE user_number = ?", (user_number,))
+
+
 def add_session(token: str, user_number: int) -> None:
     """발급한 토큰을 저장합니다."""
     with connect() as connection:

@@ -2,16 +2,16 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.deps import UserDep
+from app.api.deps import UserDep, require_service_key
 from app.api.schemas import Memo, Message
 from app.services import fan_service, idol_service
 
 router = APIRouter(tags=["팬"])
 
 
-@router.get("/me/messages", response_model=list[Message])
+@router.get("/me/messages", response_model=list[Message], dependencies=[Depends(require_service_key)])
 def read_messages(idol_number: int, user: UserDep) -> list[dict[str, Any]]:
     """고른 아이돌과 나눈 대화와 받은 사진을 돌려줍니다. 없는 아이돌은 404 입니다."""
     if idol_service.get_idol(idol_number) is None:

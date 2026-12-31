@@ -4,11 +4,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.deps import require_manager
+from app.api.deps import require_manager, require_service_key
 from app.api.schemas import Schedule, ScheduleRequest
 from app.services import idol_service
 
-router = APIRouter(prefix="/manager", tags=["매니저"], dependencies=[Depends(require_manager)])
+router = APIRouter(
+    prefix="/manager", tags=["매니저"], dependencies=[Depends(require_service_key), Depends(require_manager)]
+)
 
 
 @router.post("/schedules", response_model=Schedule)

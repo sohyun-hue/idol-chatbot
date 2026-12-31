@@ -1,0 +1,22 @@
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8001:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+  app:
+    image: ghcr.io/sohyun-hue/idol-chatbot
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - idol_db:/srv/idol/db
+      - idol_photos:/srv/idol/photos
+    restart: unless-stopped
+volumes:
+  idol_db:
+  idol_photos:

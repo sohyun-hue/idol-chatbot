@@ -6,9 +6,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from app.core.config import DATA_DIR, SERVICE_DIR
+from app.core.config import DATA_DIR, DB_DIR
 
-DB_PATH = SERVICE_DIR / "idol.db"
+DB_PATH = DB_DIR / "idol.db"
 SETUP_SQL = """
 CREATE TABLE IF NOT EXISTS idols (idol_number INTEGER PRIMARY KEY, name TEXT, image TEXT, age INTEGER, personality TEXT, speaking_style TEXT, world TEXT, look TEXT, likes TEXT, catchphrase TEXT);
 CREATE TABLE IF NOT EXISTS schedules (schedule_number INTEGER PRIMARY KEY, idol_number INTEGER, title TEXT, kind TEXT, starts_at TEXT, UNIQUE (idol_number, starts_at));

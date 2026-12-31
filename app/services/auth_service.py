@@ -7,7 +7,6 @@ from typing import Any
 from app.db import user_store
 
 MANAGER_LOGIN_ID = "manager"
-MANAGER_PASSWORD = "manager1234"  # 연습용 매니저 계정의 비밀번호
 
 
 def hash_password(password: str, salt: bytes) -> str:
@@ -27,10 +26,17 @@ def signup(login_id: str, password: str, nickname: str, role: str = "fan") -> di
     return {"nickname": nickname, "role": role} if added else None
 
 
-def ensure_manager() -> None:
-    """매니저 계정이 없으면 만듭니다. 서버가 켜질 때 한 번 실행합니다."""
-    if user_store.find_by_login_id(MANAGER_LOGIN_ID) is None:
-        signup(MANAGER_LOGIN_ID, MANAGER_PASSWORD, "매니저", role="manager")
+def ensure_manager(password: str) -> None:
+    """설정된 비밀번호와 매니저 계정을 동기화합니다."""
+    user = user_store.find_by_login_id(MANAGER_LOGIN_ID)
+    if user is None:
+        signup(MANAGER_LOGIN_ID, password, "매니저", role="manager")
+    elif user["role"] != "manager":
+        raise RuntimeError("manager 아이디가 일반 회원으로 존재합니다.")
+    elif not verify_password(password, user["password_hash"]):
+        user_store.update_password_and_clear_sessions(
+            user["user_number"], hash_password(password, secrets.token_bytes(16))
+        )
 
 
 def login(login_id: str, password: str) -> str | None:

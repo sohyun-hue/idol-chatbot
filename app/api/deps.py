@@ -1,14 +1,29 @@
 """API 계층의 의존성입니다. 토큰으로 로그인한 회원을 확인하고, 매니저인지 봅니다."""
 
+import secrets
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.deps import SettingsDep
 from app.services import auth_service
 
 # HTTPBearer: 요청 헤더 "Authorization: Bearer 토큰" 에서 토큰을 꺼냅니다. auto_error=False 면 토큰이 없을 때 None 을 넘깁니다
 bearer = HTTPBearer(auto_error=False)
+
+
+def require_service_key(
+    settings: SettingsDep, api_key: Annotated[str | None, Header(alias="X-API-Key")] = None
+) -> None:
+    """서비스 키가 없거나 다르면 요청을 거절합니다."""
+    expected = settings.service_api_key
+    if (
+        expected is None
+        or api_key is None
+        or not secrets.compare_digest(api_key.encode(), expected.get_secret_value().encode())
+    ):
+        raise HTTPException(status_code=401, detail="서비스 API 키가 없거나 올바르지 않습니다.")
 
 
 def get_user(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> dict[str, Any]:

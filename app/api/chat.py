@@ -7,12 +7,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from app.api.deps import UserDep
+from app.api.deps import UserDep, require_service_key
 from app.api.schemas import ChatRequest, ChatResponse
 from app.core.deps import AgentDep, SettingsDep
 from app.services import chat_service, idol_service
 
-router = APIRouter(tags=["대화"])
+router = APIRouter(tags=["대화"], dependencies=[Depends(require_service_key)])
 
 
 # 에이전트 앞에서 막는 검사: 없는 아이돌에게 보낸 말은 모델을 부르지 않고 404 로 답합니다

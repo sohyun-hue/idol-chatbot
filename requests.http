@@ -1,7 +1,7 @@
 # 버추얼 아이돌 챗봇 API 에 보낼 요청입니다. 서버를 켠 뒤 요청 위의 Send Request 를 누릅니다.
 # 제목의 단계 번호는 어제 과제의 단계입니다. 실시간 대화 요청은 오늘 2단계에서 더합니다.
 
-@host = http://127.0.0.1:8000
+@host = {{$dotenv API_URL}}
 
 ### 2단계 1번 아이돌의 2027년 1월 일정
 GET {{host}}/schedules?idol_number=1&month=2027-01
@@ -58,11 +58,12 @@ Content-Type: application/json
 
 {
   "login_id": "manager",
-  "password": "manager1234"
+  "password": "{{$dotenv MANAGER_PASSWORD}}"
 }
 
 ### 3단계 매니저의 일정 등록. 두 번 보내면 409
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{manager.response.body.$.token}}
 
@@ -75,6 +76,7 @@ Authorization: Bearer {{manager.response.body.$.token}}
 
 ### 3단계 토큰 없는 등록: 401
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 
 {
@@ -86,6 +88,7 @@ Content-Type: application/json
 
 ### 3단계 팬의 일정 등록: 403
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -108,6 +111,7 @@ Content-Type: application/json
 
 ### 3단계 시각의 형식이 틀린 일정: 422
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{manager.response.body.$.token}}
 
@@ -120,6 +124,7 @@ Authorization: Bearer {{manager.response.body.$.token}}
 
 ### 4단계 대화
 POST {{host}}/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -130,6 +135,7 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 4단계 공백만 있는 말: 422
 POST {{host}}/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -140,6 +146,7 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 4단계 없는 아이돌: 404
 POST {{host}}/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -150,14 +157,17 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 4단계 1번 아이돌과 나눈 대화와 받은 사진
 GET {{host}}/me/messages?idol_number=1
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 4단계 없는 아이돌의 대화: 404
 GET {{host}}/me/messages?idol_number=99
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 4단계 토큰 없이 대화 보기: 401
 GET {{host}}/me/messages?idol_number=1
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 
 ### 4단계 나에 대해 기억하는 것
 GET {{host}}/me/memos
@@ -171,6 +181,7 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 사진 부탁: status 뒤에 token, 끝에 사진 주소가 든 done
 POST {{host}}/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -181,6 +192,7 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 토큰 없이 보내기: 401
 POST {{host}}/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 
 {
@@ -190,6 +202,7 @@ Content-Type: application/json
 
 ### 없는 아이돌: 404
 POST {{host}}/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
@@ -200,10 +213,21 @@ Authorization: Bearer {{fan.response.body.$.token}}
 
 ### 공백만 있는 말: 422
 POST {{host}}/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
 {
   "idol_number": 1,
   "message": "   "
+}
+
+### 로그인 후 서비스 API 키 없이 대화: 401
+POST {{host}}/chat
+Content-Type: application/json
+Authorization: Bearer {{fan.response.body.$.token}}
+
+{
+  "idol_number": 1,
+  "message": "안녕"
 }

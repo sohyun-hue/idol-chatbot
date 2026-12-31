@@ -1,5 +1,6 @@
 """여러 테스트 파일이 함께 쓰는 fixture 입니다. 키와 Codex 없이 실행되고, 원본 idol.db 와 photos 폴더를 바꾸지 않습니다."""
 
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,8 @@ from app.main import app
 from app.services import chat_service
 
 NOW = "2027-01-05T12:00"  # 테스트에서 쓰는 지금 시각. 정해 두면 날짜가 지나도 결과가 같습니다
+TEST_SERVICE_KEY = secrets.token_urlsafe(32)
+TEST_MANAGER_PASSWORD = secrets.token_urlsafe(32)
 
 
 # ---------- Mock 모델 ----------
@@ -68,7 +71,9 @@ def service_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def client(service_files: Path, model: MockIdolModel) -> Iterator[TestClient]:
     """임시 DB 와 Mock 모델을 쓰는 서비스에 요청을 보냅니다."""
     # .env 에 다른 값이 있어도 결과가 같습니다
-    app.dependency_overrides[get_settings] = lambda: Settings(photo_limit=3, model_call_limit=5)
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        photo_limit=3, model_call_limit=5, service_api_key=TEST_SERVICE_KEY, manager_password=TEST_MANAGER_PASSWORD
+    )
     app.dependency_overrides[get_llm] = lambda: model
     with TestClient(app) as test_client:
         yield test_client
@@ -79,7 +84,10 @@ def join(client: TestClient, login_id: str) -> dict[str, str]:
     """팬으로 가입하고 로그인해 요청에 넣을 헤더를 돌려줍니다."""
     account = {"login_id": login_id, "password": "test1234"}
     client.post("/signup", json={**account, "nickname": login_id})
-    return {"Authorization": f"Bearer {client.post('/login', json=account).json()['token']}"}
+    return {
+        "Authorization": f"Bearer {client.post('/login', json=account).json()['token']}",
+        "X-API-Key": TEST_SERVICE_KEY,
+    }
 
 
 @pytest.fixture

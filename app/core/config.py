@@ -3,6 +3,7 @@
 .env 를 찾지 못해도 import 는 됩니다. 이때 키는 None 이고, 환경 변수가 있으면 환경 변수를 씁니다.
 """
 
+import os
 from pathlib import Path
 
 from pydantic import SecretStr
@@ -11,7 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 SERVICE_DIR = Path(__file__).resolve().parents[2]  # app/core/config.py 에서 두 단계 위인 서비스 폴더
 DATA_DIR = SERVICE_DIR / "data"  # 아이돌과 일정 JSON 이 있는 폴더
 PROFILE_DIR = DATA_DIR / "profiles"  # 아이돌의 프로필 사진. 파일 이름은 idols.json 의 image 에 있습니다
-PHOTO_DIR = SERVICE_DIR / "photos"  # 팬에게 보낸 사진
+PHOTO_DIR = Path(os.environ.get("PHOTO_DIR", str(SERVICE_DIR / "photos")))  # 팬에게 보낸 사진
+DB_DIR = Path(os.environ.get("DB_DIR", str(SERVICE_DIR)))
 
 
 def find_env_file(start: Path = SERVICE_DIR) -> Path | None:
@@ -39,6 +41,10 @@ class Settings(BaseSettings):
     )
 
     upstage_api_key: SecretStr | None = None  # UPSTAGE_API_KEY. 출력하면 ********** 로 가려집니다
+    service_api_key: SecretStr | None = None
+    manager_password: SecretStr | None = None
+    git_sha: str = "unknown"
+    deployed_at: str = "unknown"
     answer_model: str = "solar-mini-4-5"  # ANSWER_MODEL. 답을 만드는 Solar 모델
     model_call_limit: int = 5  # MODEL_CALL_LIMIT. 에이전트 한 번 실행에서 모델을 부르는 상한
     photo_limit: int = 3  # PHOTO_LIMIT. 팬 한 명에게 하루에 보내는 사진 수

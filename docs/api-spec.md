@@ -4,10 +4,13 @@
 
 ## 공통 규칙
 
-- 서버 주소는 `http://127.0.0.1:8000` 이고, 요청 본문과 응답은 JSON 입니다. 사진만 그림 파일로 보냅니다
+- 서버 주소는 `.env`의 `API_URL`로 지정하며, 요청 본문과 응답은 JSON 입니다. 사진만 그림 파일로 보냅니다
 - 로그인이 필요한 요청은 `POST /login` 으로 받은 토큰을 헤더 `Authorization: Bearer 토큰` 에 넣어 보냅니다. 토큰은 1시간 뒤 만료됩니다
 - 회원의 역할은 팬(`fan`)과 매니저(`manager`)입니다. 가입한 회원은 모두 팬입니다
 - 시각은 한국 시각이고 `2027-01-10T20:00` 형식입니다. 오류 응답의 `detail` 에는 이유가 들어 있습니다
+- `POST /chat`, `POST /chat/stream`, `GET /me/messages`, `/manager` 요청은 로그인 토큰과 별도로 `X-API-Key` 헤더가 필요합니다. 서비스 키가 없거나 틀리면 401이며 모델을 호출하지 않습니다. 매니저가 아닌 회원은 유효한 키를 보내도 일정 등록 시 403입니다
+- `GET /health`는 키 없이 `{"status":"ok"}`를, `GET /version`은 키 없이 배포된 `git_sha`와 `deployed_at`을 돌려줍니다. 배포 정보가 지정되지 않았으면 각 값은 `unknown`입니다
+- 매니저의 비밀번호는 `.env`의 `MANAGER_PASSWORD`를 사용합니다. 서비스 키는 `SERVICE_API_KEY`입니다
 
 ## 아이돌과 일정 `app/api/idols.py`
 
@@ -44,7 +47,7 @@
 
 | 메서드 | 주소 | 하는 일 | 쓰는 사람 | 요청 | 응답 | 상태 코드 |
 |---|---|---|---|---|---|---|
-| GET | `/me/messages` | 고른 아이돌과 나눈 대화와 받은 사진 보기 | 로그인한 회원 | 헤더: 토큰, 쿼리: `idol_number` | 목록. `role`(`user` 는 팬, `assistant` 는 아이돌), `content`, `image_url`, `created_at` | 200 성공. 대화가 없으면 빈 목록<br>401 토큰이 없거나 틀리거나 만료됨<br>404 없는 아이돌<br>422 번호가 숫자가 아님 |
+| GET | `/me/messages` | 고른 아이돌과 나눈 대화와 받은 사진 보기 | 로그인한 회원 | 헤더: 토큰, 서비스 API 키, 쿼리: `idol_number` | 목록. `role`(`user` 는 팬, `assistant` 는 아이돌), `content`, `image_url`, `created_at` | 200 성공. 대화가 없으면 빈 목록<br>401 인증 실패<br>404 없는 아이돌<br>422 번호가 숫자가 아님 |
 | GET | `/me/memos` | 아이돌이 나에 대해 남긴 메모 보기 | 로그인한 회원 | 헤더: 토큰 | 목록. `memo_number`, `idol_number`, `content` | 200 성공. 메모가 없으면 빈 목록<br>401 토큰이 없거나 틀리거나 만료됨 |
 | DELETE | `/me/memos/{memo_number}` | 내 메모 지우기 | 로그인한 회원 | 헤더: 토큰, 경로: `memo_number` | `memo_number` | 200 성공<br>401 토큰이 없거나 틀리거나 만료됨<br>404 없는 메모, 다른 팬의 메모<br>422 번호가 숫자가 아님 |
 
