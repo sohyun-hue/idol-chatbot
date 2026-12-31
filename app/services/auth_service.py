@@ -16,6 +16,12 @@ def hash_password(password: str, salt: bytes) -> str:
 
 def verify_password(password: str, saved: str) -> bool:
     """입력한 비밀번호를 같은 salt 로 해시해 저장된 값과 비교합니다."""
+    if saved.startswith("scrypt$"):
+        algorithm, n, r, p, salt_hex, digest = saved.split("$")
+        if (algorithm, n, r, p) != ("scrypt", "16384", "8", "1"):
+            return False
+        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt_hex), n=16384, r=8, p=1, dklen=32)
+        return secrets.compare_digest(actual.hex(), digest)
     salt = bytes.fromhex(saved.split("$")[0])
     return secrets.compare_digest(hash_password(password, salt), saved)
 

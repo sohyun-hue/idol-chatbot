@@ -38,12 +38,30 @@ def read_rows(sql: str, values: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         return [dict(row) for row in connection.execute(sql, values).fetchall()]
 
 
+def migrate_legacy_database(connection: sqlite3.Connection) -> None:
+    """이전 회원·대화 형식을 트랜잭션 안에서 변환합니다."""
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(users)")}
+    if "username" not in columns:
+        return
+    connection.execute("BEGIN IMMEDIATE")
+    connection.execute("ALTER TABLE users RENAME COLUMN username TO login_id")
+    connection.execute("ALTER TABLE messages RENAME COLUMN user_number TO fan_number")
+    connection.execute("ALTER TABLE messages RENAME COLUMN photo_url TO image_url")
+    connection.execute("ALTER TABLE messages ADD COLUMN created_at TEXT NOT NULL DEFAULT '알 수 없음'")
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memories'").fetchone():
+        connection.execute(
+            "INSERT INTO memos (memo_number, fan_number, idol_number, content) "
+            "SELECT memory_number, user_number, idol_number, content FROM memories"
+        )
+
+
 def prepare_database() -> None:
     """테이블을 만들고 JSON 의 아이돌과 일정을 넣습니다. 서버가 켜질 때 한 번 실행합니다."""
     idols = json.loads((DATA_DIR / "idols.json").read_text(encoding="utf-8"))
     schedules = json.loads((DATA_DIR / "schedules.json").read_text(encoding="utf-8"))
     with connect() as connection:
         connection.executescript(SETUP_SQL)
+        migrate_legacy_database(connection)
         connection.executemany(
             "INSERT OR REPLACE INTO idols VALUES (:idol_number, :name, :image, :age, :personality, :speaking_style, :world, :look, :likes, :catchphrase)",
             [{**idol, "likes": ", ".join(idol["likes"])} for idol in idols],

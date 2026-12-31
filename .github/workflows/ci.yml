@@ -32,4 +32,6 @@ jobs:
         run: uv run mypy app
 
       - name: pytest
+        env:
+          LEGACY_MANAGER_PASSWORD: ${{ secrets.LEGACY_MANAGER_PASSWORD }}
         run: uv run pytest
