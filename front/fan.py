@@ -1,71 +1,147 @@
-"""팬 페이지입니다. front/app.py 가 로그인한 사람에게 보여 줍니다. app/ 을 import 하지 않고 API 에 요청합니다."""
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-import json
-from collections.abc import Iterator
-from typing import Any
-
-import httpx
+import api_client as api
 import streamlit as st
 
-API_URL = "http://127.0.0.1:8000"
+if not st.session_state.get("token"):
+    st.info("로그인해 주세요.")
+    st.stop()
+token = st.session_state.token
 
+st.markdown(
+    '<div class="idol-hero"><div class="eyebrow">YOUR LITTLE GALAXY</div><h1>오늘의 별빛 대화 💌</h1><p>마음에 담아 둔 이야기를 아이돌에게 건네 보세요.</p></div>',
+    unsafe_allow_html=True,
+)
 
-def read_events(response: httpx.Response) -> Iterator[tuple[str, dict[str, Any]]]:
-    """SSE 의 event 줄과 data 줄을 읽어 (이벤트 이름, 내용) 을 차례로 돌려줍니다."""
-    name = ""
-    for line in response.iter_lines():
-        if line.startswith("event: "):
-            name = line.removeprefix("event: ")
-        if line.startswith("data: "):
-            yield name, json.loads(line.removeprefix("data: "))
+try:
+    idols = api.request("GET", "/idols")
+except api.ApiError as error:
+    api.show_error(error)
+    st.stop()
+if not idols:
+    st.info("아직 등록된 아이돌이 없어요.")
+    st.stop()
 
+by_number = {idol["idol_number"]: idol for idol in idols}
+pending = st.session_state.get("pending_chat")
+selected = st.selectbox(
+    "함께 이야기할 아이돌",
+    list(by_number),
+    format_func=lambda number: by_number[number]["name"],
+    key="selected_idol",
+    disabled=bool(pending),
+)
+try:
+    profile = api.request("GET", f"/idols/{selected}")
+    history = api.request("GET", f"/idols/{selected}/messages", token=token)
+except api.ApiError as error:
+    api.show_error(error)
+    st.stop()
 
-headers = {"Authorization": f"Bearer {st.session_state.token}"}
-idols = httpx.get(f"{API_URL}/idols").raise_for_status().json()
+# 각 아이돌을 이번 화면 세션에서 처음 열었을 때의 기록을 이전 대화로 구분합니다.
+history_boundaries = st.session_state.setdefault("history_boundaries", {})
+history_boundaries.setdefault(selected, len(history))
+boundary = min(history_boundaries[selected], len(history))
+previous_history = history[:boundary]
+current_history = history[boundary:]
 
 with st.sidebar:
-    idol = st.radio("대화할 아이돌", idols, format_func=lambda i: i["name"])
-    if idol["image_url"]:
-        st.image(API_URL + idol["image_url"])
-    st.caption(f"{idol['world']}  \n좋아하는 것: {idol['likes']}")
-    st.subheader("일정")
-    for schedule in (
-        httpx.get(f"{API_URL}/schedules", params={"idol_number": idol["idol_number"]}).raise_for_status().json()
-    ):
-        st.write(f"{schedule['starts_at'][5:].replace('T', ' ')} {schedule['title']}")
-    memo_box = st.container()
+    with st.expander(f"📚 {profile['name']}의 이전 대화", expanded=False):
+        if not previous_history:
+            st.caption("이전에 나눈 대화가 없어요.")
+        for item in previous_history:
+            st.write(f"**{'나' if item['role'] == 'user' else profile['name']}**: {item['content']}")
+            if url := api.image_url(item.get("photo_url")):
+                st.image(url, width="stretch")
 
-avatar = API_URL + idol["image_url"] if idol["image_url"] else None  # 대화 옆에 보일 프로필 사진
-st.title(idol["name"])
-params = {"idol_number": idol["idol_number"]}
-# 대화는 API 에만 저장합니다
-messages = httpx.get(f"{API_URL}/me/messages", params=params, headers=headers).raise_for_status().json()
-# 첫 대화 전에는 입버릇을 보여 줍니다
-for message in messages or [{"role": "assistant", "content": idol["catchphrase"], "image_url": None}]:
-    with st.chat_message(message["role"], avatar=avatar if message["role"] == "assistant" else None):
+picture, intro = st.columns([1, 3], vertical_alignment="center")
+with picture:
+    if url := api.image_url(profile.get("image_url")):
+        st.image(url, width=170)
+with intro:
+    st.subheader(profile["name"])
+    st.write(profile["world"])
+    st.caption(f"{profile['age']}세 · {profile['personality']}")
+    st.caption(f"좋아하는 것: {', '.join(profile['likes'])}")
+
+with st.expander("🗓️ 이달의 일정", expanded=False):
+    month = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m")
+    try:
+        schedules = api.request("GET", "/schedules", params={"idol_number": selected, "month": month})
+        st.caption(f"{month} · 한국 시각")
+        if not schedules:
+            st.write("이번 달에 등록된 일정이 없어요.")
+        for schedule in schedules:
+            st.write(f"**{schedule['starts_at'].replace('T', ' ')}**  ·  {schedule['title']} ({schedule['kind']})")
+    except api.ApiError as error:
+        api.show_error(error)
+
+with st.expander("⭐ 나에 대한 메모", expanded=False):
+    try:
+        memories = api.request("GET", "/memories", token=token)
+        memories = [memory for memory in memories if memory["idol_number"] == selected]
+        if not memories:
+            st.write("아직 남겨 둔 메모가 없어요.")
+        for memory in memories:
+            text, action = st.columns([5, 1], vertical_alignment="center")
+            text.write(memory["content"])
+            if action.button("삭제", key=f"delete_memory_{memory['memory_number']}"):
+                try:
+                    api.request("DELETE", f"/memories/{memory['memory_number']}", token=token)
+                    st.rerun()
+                except api.ApiError as error:
+                    api.show_error(error)
+    except api.ApiError as error:
+        api.show_error(error)
+
+st.markdown("### 우리들의 이야기")
+if not current_history:
+    st.caption("첫 인사를 건네 볼까요? 작은 이야기도 좋아요.")
+for message in current_history:
+    with st.chat_message("user" if message["role"] == "user" else "assistant"):
         st.write(message["content"])
-        if message["image_url"]:
-            st.image(API_URL + message["image_url"], width=360)
-if text := st.chat_input(f"{idol['name']}에게 말 걸기"):
-    st.chat_message("user").write(text)
-    with st.chat_message("assistant", avatar=avatar):
-        status_box, answer_box, answer = st.empty(), st.empty(), ""  # 안내를 보일 자리, 답을 보일 자리, 받은 글
-    body = {"idol_number": idol["idol_number"], "message": text}
-    with httpx.stream("POST", f"{API_URL}/chat/stream", json=body, headers=headers, timeout=240) as response:
-        response.raise_for_status()
-        for name, data in read_events(response):
-            if name == "status":
-                status_box.caption(data["text"])
-            elif name == "token":
-                answer += data["text"]
-                answer_box.write(answer)
-    st.rerun()  # 답과 사진, 새 메모를 API 에서 다시 읽어 그립니다
+        if url := api.image_url(message.get("photo_url")):
+            st.image(url, width="stretch")
 
-with memo_box:  # 사이드바의 일정 아래에 메모를 그립니다
-    st.subheader("나에 대해 기억하는 것")
-    for memo in httpx.get(f"{API_URL}/me/memos", headers=headers).raise_for_status().json():
-        if memo["idol_number"] == idol["idol_number"] and st.button(
-            f"🗑️ {memo['content']}", key=f"memo-{memo['memo_number']}"
-        ):
-            httpx.delete(f"{API_URL}/me/memos/{memo['memo_number']}", headers=headers).raise_for_status()
-            st.rerun()
+if error_message := st.session_state.pop("chat_error", None):
+    st.error(error_message)
+
+message = st.chat_input(f"{profile['name']}에게 이야기해 주세요", disabled=bool(pending))
+if message:
+    if not message.strip():
+        st.warning("내용을 입력해 주세요.")
+    else:
+        st.session_state.pending_chat = {"idol_number": selected, "message": message}
+        st.rerun()
+
+if pending:
+    with st.chat_message("user"):
+        st.write(pending["message"])
+    try:
+        with st.chat_message("assistant"):
+            progress = st.empty()
+            answer = st.empty()
+            progress.caption(f"{profile['name']}이 답을 준비하고 있어요 ✨")
+            reply = ""
+            for event, data in api.stream_chat(pending["idol_number"], pending["message"], token):
+                if event == "status" and isinstance(data.get("message"), str):
+                    status_message = data["message"]
+                    if status_message == "사진을 그리고 있습니다":
+                        status_message += (
+                            "\n\n1분 이상 걸릴 수 있어요. 기다리는 동안 새로 고침하면 요청이 끊길 수 있어요."
+                        )
+                    progress.caption(status_message)
+                elif event == "text" and isinstance(data.get("content"), str):
+                    reply += data["content"]
+                    answer.write(reply)
+                elif event == "done":
+                    progress.empty()
+                    if url := api.image_url(data.get("photo_url")):
+                        st.image(url, width="stretch")
+    except api.ApiError as error:
+        if error.status == 401:
+            api.show_error(error)
+        st.session_state.chat_error = error.message
+    st.session_state.pop("pending_chat", None)
+    st.rerun()

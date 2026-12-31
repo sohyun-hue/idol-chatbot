@@ -9,10 +9,13 @@ services:
       - app
     restart: unless-stopped
   app:
-    image: ghcr.io/sohyun-hue/idol-chatbot
+    image: ghcr.io/sohyun-hue/idol-chatbot:${IMAGE_TAG:-latest}
     build: .
     env_file:
       - .env
+    environment:
+      GIT_SHA: ${GIT_SHA:-unknown}
+      DEPLOYED_AT: ${DEPLOYED_AT:-unknown}
     volumes:
       - idol_db:/srv/idol/db
       - idol_photos:/srv/idol/photos
