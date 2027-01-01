@@ -149,6 +149,12 @@ def add_messages(
         )
 
 
+def photo_limit_reached(fan_number: int, sent_on: str, limit: int) -> bool:
+    """팬의 오늘 사진 수가 제한에 도달했는지 확인합니다."""
+    rows = read_rows("SELECT COUNT(*) AS count FROM photos WHERE fan_number = ? AND sent_on = ?", (fan_number, sent_on))
+    return rows[0]["count"] >= limit
+
+
 def add_photo(fan_number: int, idol_number: int, file_name: str, sent_on: str, limit: int) -> bool:
     """그날 보낸 사진이 limit 장보다 적을 때만 저장합니다. 한 번의 SQL 이라 동시에 불러도 넘지 않습니다."""
     sql = "INSERT INTO photos (fan_number, idol_number, file_name, sent_on) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM photos WHERE fan_number = ? AND sent_on = ?) < ?"

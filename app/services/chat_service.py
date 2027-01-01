@@ -6,21 +6,59 @@ stream: 답을 만드는 대로 (이벤트 이름, 내용) 을 돌려줍니다
 
 import asyncio
 import logging
+import unicodedata
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.agents import tools
 from app.agents.idol_agent import Agent, ChatContext
 from app.agents.prompts import build_prompt
+from app.agents.tools import PHOTO_LIMIT_REPLY
 from app.core.clock import korea_now
 from app.db import idol_store
 
 logger = logging.getLogger(__name__)
 HISTORY_LIMIT = 10  # 에이전트에 보내는 지난 메시지 수
+PHOTO_WORDS = ("사진", "그림", "셀카", "포토", "이미지")
+BLOCKED_PHOTO_WORDS = (
+    "수영복",
+    "비키니",
+    "속옷",
+    "노출",
+    "나체",
+    "알몸",
+    "야한",
+    "야하게",
+    "야동",
+    "포르노",
+    "성관계",
+    "섹스",
+    "선정적",
+    "몸매",
+    "란제리",
+    "흐트러진옷",
+    "옷이흐트러진",
+)
+BLOCKED_PHOTO_REPLY = "그런 부탁은 들어줄 수 없어. 포근하고 즐거운 이야기로 함께하자!"
 TOOL_STATUS = {  # 도구를 쓰기 시작할 때 팬에게 보낼 안내
     "find_schedules": "일정을 찾고 있습니다",
     "save_memo": "이야기를 기억하고 있습니다",
     "send_photo": "사진을 그리고 있습니다. 1분쯤 걸립니다",
 }
+
+
+def blocked_photo_request(message: str) -> bool:
+    """이전 차단 단어가 포함된 사진 요청을 모델에 전달하지 않습니다."""
+    normalized = unicodedata.normalize("NFKC", message).lower().replace(" ", "")
+    return any(word in normalized for word in PHOTO_WORDS) and any(word in normalized for word in BLOCKED_PHOTO_WORDS)
+
+
+def photo_request_limit_reached(message: str, fan_number: int, photo_limit: int) -> bool:
+    """사진 요청일 때 팬의 오늘 발송 제한을 확인합니다."""
+    normalized = unicodedata.normalize("NFKC", message).lower().replace(" ", "")
+    return any(word in normalized for word in PHOTO_WORDS) and idol_store.photo_limit_reached(
+        fan_number, tools.korea_now()[:10], photo_limit
+    )
 
 
 def prepare(
@@ -45,13 +83,27 @@ def prepare(
 def answer(agent: Agent, fan: dict[str, Any], idol_number: int, message: str, photo_limit: int) -> dict[str, Any]:
     """아이돌의 답과, 사진을 보냈으면 사진의 주소를 돌려줍니다."""
     asked_at = korea_now()
+    if blocked_photo_request(message):
+        idol_store.add_messages(
+            fan["user_number"], idol_number, message, asked_at, BLOCKED_PHOTO_REPLY, None, korea_now()
+        )
+        return {"answer": BLOCKED_PHOTO_REPLY, "image_url": None}
+    if photo_request_limit_reached(message, fan["user_number"], photo_limit):
+        idol_store.add_messages(
+            fan["user_number"], idol_number, message, asked_at, PHOTO_LIMIT_REPLY, None, korea_now()
+        )
+        return {"answer": PHOTO_LIMIT_REPLY, "image_url": None}
     messages, context = prepare(fan, idol_number, message, asked_at, photo_limit)
     result = agent.invoke({"messages": messages}, context=context)["messages"]
     tool_results = [m for m in result if m.type == "tool"]
     logger.info("에이전트가 부른 도구 순서: %s", " -> ".join(str(m.name) for m in tool_results) or "없음")
     # 도구가 만든 사진의 주소
     image_url = next((m.artifact for m in reversed(tool_results) if m.name == "send_photo" and m.artifact), None)
-    reply = str(result[-1].text)
+    reply = (
+        PHOTO_LIMIT_REPLY
+        if any(m.name == "send_photo" and m.content == PHOTO_LIMIT_REPLY for m in tool_results)
+        else str(result[-1].text)
+    )
     idol_store.add_messages(fan["user_number"], idol_number, message, asked_at, reply, image_url, korea_now())
     return {"answer": reply, "image_url": image_url}
 
@@ -61,27 +113,66 @@ async def stream(
 ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """도구를 쓰기 시작하면 status, 글이 나오면 token, 끝나면 사진 주소를 담은 done 을 돌려줍니다."""
     asked_at = korea_now()
+    if blocked_photo_request(message):
+        await asyncio.to_thread(
+            idol_store.add_messages,
+            fan["user_number"],
+            idol_number,
+            message,
+            asked_at,
+            BLOCKED_PHOTO_REPLY,
+            None,
+            korea_now(),
+        )
+        yield "token", {"text": BLOCKED_PHOTO_REPLY}
+        yield "done", {"image_url": None}
+        return
+    if await asyncio.to_thread(photo_request_limit_reached, message, fan["user_number"], photo_limit):
+        await asyncio.to_thread(
+            idol_store.add_messages,
+            fan["user_number"],
+            idol_number,
+            message,
+            asked_at,
+            PHOTO_LIMIT_REPLY,
+            None,
+            korea_now(),
+        )
+        yield "token", {"text": PHOTO_LIMIT_REPLY}
+        yield "done", {"image_url": None}
+        return
     # asyncio.to_thread: 동기 함수를 다른 스레드에서 실행합니다. DB 를 읽고 쓰는 동안에도 다른 팬의 요청을 처리합니다
     messages, context = await asyncio.to_thread(prepare, fan, idol_number, message, asked_at, photo_limit)
-    reply, image_url = "", None
+    reply, image_url, photo_limit_reached = "", None, False
     events: AsyncIterator[Any] = agent.astream(
         {"messages": messages}, context=context, stream_mode=["messages", "updates"]
     )
     async for mode, value in events:
         if mode == "messages":
             chunk, info = value
-            if info["langgraph_node"] == "model" and chunk.text:  # 도구가 돌려준 글은 보내지 않습니다
+            if (
+                not photo_limit_reached and info["langgraph_node"] == "model" and chunk.text
+            ):  # 도구가 돌려준 글은 보내지 않습니다
                 reply += chunk.text
                 yield "token", {"text": chunk.text}
             continue
         for update in value.values():
             for new_message in (update or {}).get("messages", []):
+                if (
+                    new_message.type == "tool"
+                    and new_message.name == "send_photo"
+                    and new_message.content == PHOTO_LIMIT_REPLY
+                ):
+                    photo_limit_reached = True
                 # 모델이 도구를 골랐고, 도구는 아직 실행되기 전입니다
                 for call in getattr(new_message, "tool_calls", []):
                     logger.info("도구를 씁니다: %s", call["name"])
                     yield "status", {"text": TOOL_STATUS.get(call["name"], "답을 준비하고 있습니다")}
                 if new_message.type == "tool" and new_message.name == "send_photo" and new_message.artifact:
                     image_url = new_message.artifact
+    if photo_limit_reached:
+        reply, image_url = PHOTO_LIMIT_REPLY, None
+        yield "token", {"text": reply}
     # done 을 받은 화면이 바로 다시 읽을 수 있게 먼저 저장합니다
     await asyncio.to_thread(
         idol_store.add_messages, fan["user_number"], idol_number, message, asked_at, reply, image_url, korea_now()

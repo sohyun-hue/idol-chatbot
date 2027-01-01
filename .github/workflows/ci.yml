@@ -36,3 +36,46 @@ jobs:
         env:
           LEGACY_MANAGER_PASSWORD: ${{ secrets.LEGACY_MANAGER_PASSWORD }}
         run: uv run pytest
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check-idol
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: idol-deploy
+      cancel-in-progress: false
+    steps:
+      - name: 배포할 코드 받기
+        uses: actions/checkout@v7
+
+      - name: 이미지 빌드와 업로드
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/sohyun-hue/idol-chatbot:${{ github.sha }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: VM에 배포하고 확인
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          umask 077
+          printf '%s\n' "$VM_SSH_KEY" > "$RUNNER_TEMP/idol-key"
+          ssh-keyscan -T 10 -t ed25519 "$VM_HOST" > "$RUNNER_TEMP/idol-known-hosts" 2>/dev/null
+          fingerprint=$(ssh-keygen -lf "$RUNNER_TEMP/idol-known-hosts" | awk '{print $2}')
+          test "$fingerprint" = 'SHA256:9Tf/sL2HzbbyN233TFfm2TT9PlWX/AEvcwkDJkOq7b8'
+          deployed_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+          printf -v remote_command 'bash -c %q -- %q %q %q' "$(cat .github/scripts/deploy.sh)" "$GITHUB_SHA" "$deployed_at" "$GITHUB_ACTOR"
+          printf '%s\n' "$GHCR_TOKEN" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/idol-known-hosts" -i "$RUNNER_TEMP/idol-key" \
+            "$VM_USER@$VM_HOST" "$remote_command"

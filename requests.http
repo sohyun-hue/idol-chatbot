@@ -217,6 +217,7 @@ X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 Authorization: Bearer {{fan.response.body.$.token}}
 
+
 {
   "idol_number": 1,
   "message": "   "

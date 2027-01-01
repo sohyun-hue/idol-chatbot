@@ -14,6 +14,7 @@ from app.core.config import PHOTO_DIR, PROFILE_DIR
 from app.db import idol_store
 
 logger = logging.getLogger(__name__)
+PHOTO_LIMIT_REPLY = "흠 넘 안 되겠다 다음에 다시 와"
 
 
 @dataclass
@@ -53,7 +54,7 @@ def send_photo(scene: str, runtime: ToolRuntime[ChatContext]) -> tuple[str, str 
     file_name = f"{secrets.token_urlsafe(12)}.png"  # 다른 팬이 짐작하기 어려운 이름
     # 그리기 전에 한 장을 먼저 잡아 둡니다
     if not idol_store.add_photo(fan_number, idol["idol_number"], file_name, today, runtime.context.photo_limit):
-        return "오늘 보낼 수 있는 사진을 모두 보냈습니다. 내일 다시 보낼 수 있다고 답합니다.", None
+        return PHOTO_LIMIT_REPLY, None
     profile = PROFILE_DIR / idol["image"]
     try:
         image_maker.make_image(
