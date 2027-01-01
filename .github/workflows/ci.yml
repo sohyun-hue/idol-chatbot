@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   check-idol:  # 검사 job
+    name: 코드 검사
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
