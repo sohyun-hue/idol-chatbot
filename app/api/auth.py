@@ -1,84 +1,35 @@
-import sqlite3
-from typing import Annotated
+"""API 계층: 회원 가입, 로그인, 내 정보 엔드포인트입니다."""
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, field_validator
+from typing import Any
 
-from app.api.schemas import ErrorResponse
-from app.core.auth import get_current_user
-from app.core.database import get_db
-from app.services import auth as auth_service
+from fastapi import APIRouter, HTTPException
 
-router = APIRouter(prefix="/auth", tags=["회원과 로그인"])
-Db = Annotated[sqlite3.Connection, Depends(get_db)]
-error_401 = {"model": ErrorResponse, "description": "인증 실패"}
-error_422 = {"model": ErrorResponse, "description": "필수 값 누락 또는 빈 값"}
+from app.api.deps import UserDep
+from app.api.schemas import LoginRequest, LoginResponse, SignupRequest, User
+from app.services import auth_service
+
+router = APIRouter(tags=["로그인"])
 
 
-class LoginRequest(BaseModel):
-    username: str
-    password: str
-
-    @field_validator("username")
-    @classmethod
-    def username_not_blank(cls, value):
-        value = value.strip()
-        if not value:
-            raise ValueError("아이디를 입력해 주세요")
-        return value
-
-    @field_validator("password")
-    @classmethod
-    def password_not_blank(cls, value):
-        if not value.strip():
-            raise ValueError("비밀번호를 입력해 주세요")
-        return value
+@router.post("/signup", response_model=User)
+def signup(request: SignupRequest) -> dict[str, str]:
+    """팬으로 가입합니다. 이미 있는 아이디는 409 입니다."""
+    user = auth_service.signup(request.login_id, request.password, request.nickname)
+    if user is None:
+        raise HTTPException(status_code=409, detail="이미 있는 아이디입니다.")
+    return user
 
 
-class SignupRequest(LoginRequest):
-    nickname: str
-
-    @field_validator("nickname")
-    @classmethod
-    def nickname_not_blank(cls, value):
-        value = value.strip()
-        if not value:
-            raise ValueError("닉네임을 입력해 주세요")
-        return value
+@router.post("/login", response_model=LoginResponse)
+def login(request: LoginRequest) -> dict[str, str]:
+    """아이디와 비밀번호를 확인하고 토큰을 발급합니다. 틀리면 401 입니다."""
+    token = auth_service.login(request.login_id, request.password)
+    if token is None:  # 아이디와 비밀번호 가운데 어느 것이 틀렸는지는 알려 주지 않습니다
+        raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 틀립니다.")
+    return {"token": token}
 
 
-class UserCreated(BaseModel):
-    user_number: int
-    username: str
-    nickname: str
-    role: str
-
-
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str
-
-
-class CurrentUser(BaseModel):
-    nickname: str
-    role: str
-
-
-@router.post(
-    "/signup",
-    status_code=201,
-    response_model=UserCreated,
-    responses={409: {"model": ErrorResponse, "description": "중복 아이디"}, 422: error_422},
-)
-def signup(request: SignupRequest, db: Db):
-    return auth_service.signup(db, request.username, request.password, request.nickname)
-
-
-@router.post("/login", response_model=LoginResponse, responses={401: error_401, 422: error_422})
-def login(request: LoginRequest, db: Db):
-    return auth_service.login(db, request.username, request.password)
-
-
-@router.get("/me", response_model=CurrentUser, responses={401: error_401})
-def me(user=Depends(get_current_user)):
-    return {"nickname": user["nickname"], "role": user["role"]}
+@router.get("/me", response_model=User)
+def read_me(user: UserDep) -> dict[str, Any]:
+    """로그인한 회원의 닉네임과 역할을 돌려줍니다."""
+    return user

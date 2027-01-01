@@ -36,12 +36,11 @@ target-version = "py312"
 line-length = 120  # ruff format 이 한 줄을 이 너비에 맞춥니다
 
 [tool.ruff.lint]
-select = ["E", "F", "I"] # E:코드 스타일 검사, F:오류가능성, I:import 검사
-ignore = ["E501"] # 특정 규칙에 대한 예외 (오류라고 체크 안 함)
+select = ["E", "F", "I"]
+ignore = ["E501"]
 
 [tool.ruff.format]
 exclude = ["*.md"]  # 문서에 적은 코드 예시는 바꾸지 않습니다
-# E501 : 줄 길이 초과는 int 오류로 보고하지 않겠다.
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "tests", "utils", "db", "deps", "routers", "schemas"]
@@ -50,9 +49,6 @@ known-first-party = ["app", "tests", "utils", "db", "deps", "routers", "schemas"
 python_version = "3.12"
 check_untyped_defs = true
 warn_unused_ignores = true
-explicit_package_bases = true
-plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"
-pythonpath = ["."]
